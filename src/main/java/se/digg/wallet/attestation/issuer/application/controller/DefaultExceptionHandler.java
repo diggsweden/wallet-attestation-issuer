@@ -7,7 +7,6 @@ package se.digg.wallet.attestation.issuer.application.controller;
 import static se.digg.wallet.attestation.issuer.application.controller.ProblemType.INTERNAL;
 import static se.digg.wallet.attestation.issuer.application.controller.ProblemType.REQUEST_ARGUMENT_NOT_VALID;
 import static se.digg.wallet.attestation.issuer.application.controller.ProblemType.REQUEST_VALIDATION_FAILURE;
-import static se.digg.wallet.attestation.issuer.application.logging.LoggingFilter.MDC_TRANSACTION_ID;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -249,13 +248,13 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
   private void logDebug(String message, String method, String path,
       @Nullable Map<String, ?> properties, Throwable e) {
 
-    LOGGER.debug("{} {} {} {} transaction-id: {}", method, path, message,
-        Optional.ofNullable(properties).orElse(Map.of()), MDC.get(MDC_TRANSACTION_ID), e);
+    LOGGER.debug("{} {} {} {}", method, path, message,
+        Optional.ofNullable(properties).orElse(Map.of()), e);
   }
 
   private void logError(String message, String method, String path, Throwable e) {
 
-    LOGGER.error("{} {} {} transaction-id: {}", method, path, message, MDC.get(MDC_TRANSACTION_ID),
+    LOGGER.error("{} {} {}", method, path, message,
         e);
   }
 }

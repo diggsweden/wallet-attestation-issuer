@@ -30,7 +30,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import se.digg.wallet.attestation.issuer.api.v0.model.KeyAttestationItemDto;
 import se.digg.wallet.attestation.issuer.api.v0.model.KeyAttestationRequestDto;
-import se.digg.wallet.attestation.issuer.application.logging.SensitiveDataMasker;
 import se.digg.wallet.attestation.issuer.domain.exception.InvalidKeyAttestationRequestParameterException;
 import se.digg.wallet.attestation.issuer.domain.exception.WalletRuntimeException;
 import se.digg.wallet.attestation.issuer.domain.service.KeyAttestationService;
@@ -46,8 +45,6 @@ class KeyAttestationControllerTest {
   private MockMvc mockMvc;
   @MockitoBean
   private KeyAttestationService service;
-  @MockitoBean
-  private SensitiveDataMasker sensitiveDataMasker;
 
   @ParameterizedTest(name = "returns 200 OK for {0} JWK(s)")
   @MethodSource("validJwkListCases")
