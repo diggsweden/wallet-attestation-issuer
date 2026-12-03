@@ -8,6 +8,7 @@ import static se.digg.wallet.attestation.issuer.application.controller.ProblemTy
 import static se.digg.wallet.attestation.issuer.application.controller.ProblemType.REQUEST_ARGUMENT_NOT_VALID;
 import static se.digg.wallet.attestation.issuer.application.controller.ProblemType.REQUEST_VALIDATION_FAILURE;
 
+import io.opentelemetry.api.trace.Span;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.text.MessageFormat;
@@ -16,7 +17,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -54,7 +54,8 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
    * variables, or service layer methods. Managed by a class-level @Validated annotation.
    */
   @ExceptionHandler({ConstraintViolationException.class})
-  public ResponseEntity<Object> handleConstraintViolation(ConstraintViolationException e,
+  public ResponseEntity<ProblemResponseDto> handleConstraintViolation(
+      ConstraintViolationException e,
       WebRequest request) {
 
     var method = httpServletRequest.getMethod();
@@ -82,7 +83,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
    * (@NotNull, @NotBlank, @Size etc.)
    */
   @Override
-  protected @Nullable ResponseEntity<Object> handleMethodArgumentNotValid(
+  protected ResponseEntity<Object> handleMethodArgumentNotValid(
       MethodArgumentNotValidException e, HttpHeaders headers, HttpStatusCode status,
       WebRequest request) {
 
@@ -91,7 +92,8 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
 
     var problemResponse = buildProblemResponse(REQUEST_VALIDATION_FAILURE)
         .detail("Request body field value(s) does not validate.")
-        .instance(path);
+        .instance(path)
+        .build();
 
     var errors = Map.of(
         "globalErrors", e.getBindingResult().getGlobalErrors().stream()
@@ -100,7 +102,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
             .map(FieldError::getDefaultMessage).toList());
     logDebug("Input validation failure", method, path, errors);
 
-    return createResponseEntity(problemResponse.build());
+    return createResponseEntity(problemResponse.getStatus(), problemResponse);
   }
 
   @Override
@@ -112,7 +114,8 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
     var path = httpServletRequest.getServletPath();
 
     var statusCode = HttpStatus.BAD_REQUEST;
-    var problemDetailResponse = ProblemResponseDto.builder()
+
+    var problemDetailResponse = problemResponseBuilder()
         .type(REQUEST_ARGUMENT_NOT_VALID.getUri().toString())
         .title(statusCode.getReasonPhrase())
         .status(statusCode.value())
@@ -123,7 +126,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
     logDebug("A requested resource was not found in remote service",
         method, path, Map.of());
 
-    return createResponseEntity(problemDetailResponse);
+    return createResponseEntity(problemDetailResponse.getStatus(), problemDetailResponse);
   }
 
   /*
@@ -131,7 +134,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
    *
    */
   @ExceptionHandler(WalletRuntimeException.class)
-  public ResponseEntity<Object> handleWalletRuntimeException(
+  public ResponseEntity<ProblemResponseDto> handleWalletRuntimeException(
       WalletRuntimeException e) {
 
     var method = httpServletRequest.getMethod();
@@ -151,7 +154,8 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
       InvalidWiaRequestParameterException.class,
       InvalidKeyAttestationRequestParameterException.class
   })
-  public ResponseEntity<Object> handleInvalidParameterException(WalletRuntimeException e) {
+  public ResponseEntity<ProblemResponseDto> handleInvalidParameterException(
+      WalletRuntimeException e) {
 
     var method = httpServletRequest.getMethod();
     var path = httpServletRequest.getServletPath();
@@ -167,7 +171,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
    * and could contain internal implementation details. It is still logged in full server-side.
    */
   @ExceptionHandler(Throwable.class)
-  public ResponseEntity<Object> handleAnyException(Throwable e) {
+  public ResponseEntity<ProblemResponseDto> handleAnyException(Throwable e) {
 
     var method = httpServletRequest.getMethod();
     var path = httpServletRequest.getServletPath();
@@ -187,7 +191,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
   protected ResponseEntity<Object> createResponseEntity(@Nullable Object body,
       HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
 
-    var problemDetailResponse = ProblemResponseDto.builder()
+    var problemDetailResponse = problemResponseBuilder()
         .type(ABOUT_BLANK)
         .status(statusCode.value())
         .instance(request.getContextPath());
@@ -205,22 +209,25 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
           .title(title)
           .detail("unknown");
     }
+    var response = problemDetailResponse.build();
 
-    return createResponseEntity(problemDetailResponse.build());
+    return createResponseEntity(response.getStatus(), response);
   }
 
-  private ResponseEntity<Object> createResponseEntity(ProblemResponseDto problemResponse) {
+  private ResponseEntity<ProblemResponseDto> createResponseEntity(
+      ProblemResponseDto problemResponse) {
+    return createResponseEntity(problemResponse.getStatus(), problemResponse);
+  }
 
-
+  private <T> ResponseEntity<T> createResponseEntity(int status, T problemResponse) {
     return ResponseEntity
-        .status(problemResponse.getStatus())
+        .status(status)
         .contentType(MediaType.APPLICATION_PROBLEM_JSON)
         .body(problemResponse);
   }
 
   private ProblemResponseDto.Builder buildProblemResponse(ProblemType problemType) {
-
-    return ProblemResponseDto.builder()
+    return problemResponseBuilder()
         .type(Optional.ofNullable(problemType.getUri().toASCIIString())
             .orElse(ABOUT_BLANK))
         .title(problemType.getTitle())
@@ -229,13 +236,20 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
 
   private ProblemResponseDto buildProblemResponse(
       HttpStatus status, String detail, String path) {
-    return ProblemResponseDto.builder()
+    return problemResponseBuilder()
         .status(status.value())
         .type(ABOUT_BLANK)
         .title(status.getReasonPhrase())
         .detail(detail)
         .instance(path)
         .build();
+  }
+
+  private ProblemResponseDto.Builder problemResponseBuilder() {
+    var spanContext = Span.current().getSpanContext();
+    var traceId = spanContext.isValid() ? spanContext.getTraceId() : null;
+    return ProblemResponseDto.builder()
+        .transactionId(traceId);
   }
 
 
