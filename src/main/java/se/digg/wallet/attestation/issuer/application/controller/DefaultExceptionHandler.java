@@ -36,7 +36,6 @@ import se.digg.wallet.attestation.issuer.domain.exception.InvalidKeyAttestationR
 import se.digg.wallet.attestation.issuer.domain.exception.InvalidWiaRequestParameterException;
 import se.digg.wallet.attestation.issuer.domain.exception.WalletRuntimeException;
 
-
 @RestControllerAdvice
 public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -64,7 +63,6 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
     var problemResponse = buildProblemResponse(REQUEST_ARGUMENT_NOT_VALID)
         .detail(e.getLocalizedMessage())
         .instance(path);
-
 
     var violations = Map.of(
         "violations",
@@ -142,8 +140,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
     var problemResponse =
         buildProblemResponse(HttpStatus.INTERNAL_SERVER_ERROR, e.getLocalizedMessage(), path);
 
-
-    logDebug("Generic error.", method, path, null, e);
+    logWarn("Generic error.", method, path, e);
     return createResponseEntity(problemResponse);
   }
 
@@ -252,7 +249,6 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
         .transactionId(traceId);
   }
 
-
   private void logDebug(String message, String method, String path,
       @Nullable Map<String, ?> properties) {
 
@@ -266,8 +262,12 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
         Optional.ofNullable(properties).orElse(Map.of()), e);
   }
 
-  private void logError(String message, String method, String path, Throwable e) {
+  private void logWarn(String message, String method, String path, Throwable e) {
+    LOGGER.warn("{} {} {}", method, path, message,
+        e);
+  }
 
+  private void logError(String message, String method, String path, Throwable e) {
     LOGGER.error("{} {} {}", method, path, message,
         e);
   }

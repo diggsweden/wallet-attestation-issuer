@@ -137,7 +137,6 @@ public class KeyAttestationService {
       throw new InvalidKeyAttestationRequestParameterException(
           "Invalid wallet public key JWK.", e);
     } catch (JOSEException e) {
-      log.warn("Could not create KA", e);
       throw new WalletRuntimeException("Could not create attestation.", e);
     }
   }
