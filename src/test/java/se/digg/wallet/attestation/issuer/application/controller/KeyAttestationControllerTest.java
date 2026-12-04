@@ -16,7 +16,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nimbusds.jwt.SignedJWT;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.TraceFlags;
+import io.opentelemetry.api.trace.TraceState;
+import io.opentelemetry.context.Scope;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +46,7 @@ import tools.jackson.databind.ObjectWriter;
 @WebMvcTest(KeyAttestationController.class)
 class KeyAttestationControllerTest {
 
+  private final String TRACE_ID = UUID.randomUUID().toString().replace("-", "");
   private final ObjectMapper mapper = new ObjectMapper();
   @Autowired
   private MockMvc mockMvc;
@@ -111,21 +118,25 @@ class KeyAttestationControllerTest {
       String expectedTitle,
       String expectedDetail)
       throws Exception {
-    when(service.createKeyAttestation(anyList(), any())).thenThrow(serviceException);
+    try (@SuppressWarnings("unused")
+    var scope = enableTracingSpan()) {
+      when(service.createKeyAttestation(anyList(), any())).thenThrow(serviceException);
 
-    mockMvc
-        .perform(
-            post("/v0/key-attestations")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                    {"jwks":[{"jwk":"test-jwk"}],"nonce":"test-nonce"}
-                    """))
-        .andExpect(status().is(expectedStatus.value()))
-        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value(expectedTitle))
-        .andExpect(jsonPath("$.status").value(expectedStatus.value()))
-        .andExpect(jsonPath("$.detail").value(expectedDetail))
-        .andExpect(jsonPath("$.type").value("about:blank"));
+      mockMvc
+          .perform(
+              post("/v0/key-attestations")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("""
+                      {"jwks":[{"jwk":"test-jwk"}],"nonce":"test-nonce"}
+                      """))
+          .andExpect(status().is(expectedStatus.value()))
+          .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+          .andExpect(jsonPath("$.title").value(expectedTitle))
+          .andExpect(jsonPath("$.status").value(expectedStatus.value()))
+          .andExpect(jsonPath("$.detail").value(expectedDetail))
+          .andExpect(jsonPath("$.type").value("about:blank"))
+          .andExpect(jsonPath("$.transaction-id").value(TRACE_ID));
+    }
   }
 
   @ParameterizedTest(name = "returns 400 Bad Request for {0}")
@@ -218,5 +229,17 @@ class KeyAttestationControllerTest {
   private String asJson(KeyAttestationRequestDto input) throws JacksonException {
     ObjectWriter objectWriter = mapper.writer().withDefaultPrettyPrinter();
     return objectWriter.writeValueAsString(input);
+  }
+
+  private Scope enableTracingSpan() {
+    var spanId = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+
+    var spanContext = SpanContext.create(
+        TRACE_ID,
+        spanId,
+        TraceFlags.getDefault(),
+        TraceState.getDefault());
+
+    return Span.wrap(spanContext).makeCurrent();
   }
 }
