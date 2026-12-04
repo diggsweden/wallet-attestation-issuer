@@ -46,7 +46,7 @@ import tools.jackson.databind.ObjectWriter;
 @WebMvcTest(KeyAttestationController.class)
 class KeyAttestationControllerTest {
 
-  private final String TRACE_ID = UUID.randomUUID().toString().replace("-", "");
+  private static final String TRACE_ID = UUID.randomUUID().toString().replace("-", "");
   private final ObjectMapper mapper = new ObjectMapper();
   @Autowired
   private MockMvc mockMvc;
