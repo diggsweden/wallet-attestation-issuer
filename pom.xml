@@ -90,7 +90,6 @@ SPDX-License-Identifier: EUPL-1.2
     <dependency>
       <groupId>io.opentelemetry</groupId>
       <artifactId>opentelemetry-api</artifactId>
-      <version>1.68.0</version>
     </dependency>
     <dependency>
       <groupId>io.soabase.record-builder</groupId>
@@ -103,11 +102,6 @@ SPDX-License-Identifier: EUPL-1.2
       <artifactId>spring-boot-devtools</artifactId>
       <scope>runtime</scope>
       <optional>true</optional>
-    </dependency>
-    <dependency>
-      <groupId>io.micrometer</groupId>
-      <artifactId>micrometer-registry-prometheus</artifactId>
-      <scope>runtime</scope>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
